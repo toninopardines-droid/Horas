@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Horas de clase</title>
+<meta name="apple-mobile-web-app-title" content="Horas de clase">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="claude:search" content="Registro de horas para monitores de esquí. Apuntas cada clase con fecha, horas y nota, y ves el total del mes y un calendario con los días trabajados. Estilo de montaña.">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap');
+:root{color-scheme:light;--snow:#eef4f9;--card:#fff;--ink:#10263f;--mute:#566a80;--sky:#1457a8;--line:#cbd9e6;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--snow:#0c1826;--card:#152437;--ink:#e8f1fa;--mute:#9db1c7;--sky:#1d4f8f;--line:#2b405a}}
+:root[data-theme="dark"]{color-scheme:dark;--snow:#0c1826;--card:#152437;--ink:#e8f1fa;--mute:#9db1c7;--sky:#1d4f8f;--line:#2b405a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--snow);color:var(--ink);font:16px/1.4 Barlow,system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:16px}
+header{background:var(--sky);color:#fff;border-radius:14px;padding:14px 16px 40px;position:relative;overflow:hidden}
+header::after{content:"";position:absolute;inset:auto 0 0;height:30px;background:var(--card);clip-path:polygon(0 100%,0 70%,18% 20%,32% 65%,55% 0,72% 60%,86% 30%,100% 75%,100% 100%)}
+nav{display:flex;justify-content:space-between;align-items:center}
+h1{font-size:18px;margin:0;text-transform:capitalize}
+#total{font:700 72px/1 "Barlow Condensed",system-ui,sans-serif;margin-top:8px}
+button,input,select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:10px;min-height:44px}
+button{cursor:pointer;font-weight:600}
+nav button{background:transparent;color:#fff;border-color:#ffffff66;min-width:44px}
+form{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0}
+label{font-size:14px;color:var(--mute);display:grid;gap:4px;min-width:0}
+input,select{width:100%;color:var(--ink)}
+.wide{grid-column:1/-1}
+#save{background:var(--sky);border-color:var(--sky);color:#fff}
+ul{list-style:none;padding:0;margin:0}
+li{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+#cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:16px 0;text-align:center}
+#cal span{color:var(--mute);font-size:13px}
+#cal button{padding:2px 0;min-height:48px;font-weight:400;line-height:1.2}
+#cal button.on{background:var(--sky);border-color:var(--sky);color:#fff;font-weight:600}
+#cal button.today{outline:2px solid var(--ink)}
+#cal small{display:block;font-size:12px;min-height:15px}
+li div{flex:1;min-width:0;overflow-wrap:anywhere}
+li small{display:block;color:var(--mute)}
+#msg{color:var(--mute);font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<header>
+<nav><button id="prev" aria-label="Mes anterior">‹</button><h1 id="month"></h1><button id="next" aria-label="Mes siguiente">›</button></nav>
+<div id="total">0 h</div>
+<div id="count"></div>
+</header>
+<div id="cal"></div>
+<form id="form">
+<label>Fecha<input type="date" id="date" required></label>
+<label>Horas<input type="number" id="hours" min="0.25" max="14" step="0.25" value="1" required></label>
+<label class="wide">Alumno o nota (opcional)<input id="note" maxlength="100"></label>
+<button class="wide" id="save" disabled>Apuntar clase</button>
+</form>
+<p id="msg" role="status"></p>
+<ul id="list"></ul>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const fmt=n=>n.toLocaleString('es-ES')+' h';
+const now=new Date();
+const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+let month=iso(now).slice(0,7),items=[],col=null,asking=null;
+$('date').value=iso(now);
+function render(){
+  const [y,m]=month.split('-').map(Number);
+  $('month').textContent=new Date(y,m-1,1).toLocaleDateString('es-ES',{month:'long',year:'numeric'});
+  const rows=items.filter(x=>String(x.date).startsWith(month)).sort((a,b)=>b.date.localeCompare(a.date));
+  $('total').textContent=fmt(rows.reduce((s,x)=>s+Number(x.hours),0));
+  $('count').textContent=rows.length===1?'1 clase':rows.length+' clases';
+  const head=['L','M','X','J','V','S','D'].map(t=>{const s=document.createElement('span');s.textContent=t;return s});
+  const gaps=Array.from({length:(new Date(y,m-1,1).getDay()+6)%7},()=>document.createElement('i'));
+  const days=Array.from({length:new Date(y,m,0).getDate()},(_,i)=>{
+    const key=month+'-'+String(i+1).padStart(2,'0');
+    const h=rows.filter(x=>x.date===key).reduce((s,x)=>s+Number(x.hours),0);
+    const d=document.createElement('button'),sm=document.createElement('small');
+    d.type='button';d.textContent=i+1;sm.textContent=h?fmt(h):'';d.append(sm);
+    d.className=(h?'on ':'')+(key===iso(new Date())?'today':'');
+    d.onclick=()=>{$('date').value=key;$('form').scrollIntoView({behavior:'smooth'})};
+    return d;
+  });
+  $('cal').replaceChildren(...head,...gaps,...days);
+  $('list').replaceChildren(...rows.map(x=>{
+    const li=document.createElement('li'),div=document.createElement('div'),sm=document.createElement('small'),b=document.createElement('button');
+    div.textContent=x.date.split('-').reverse().join('/')+', '+fmt(Number(x.hours));
+    sm.textContent=x.note||'';
+    div.append(sm);
+    b.textContent=asking===x.id?'¿Seguro?':'Borrar';
+    b.onclick=()=>{if(asking!==x.id){asking=x.id;render()}else remove(x.id)};
+    li.append(div,b);return li;
+  }));
+}
+function local(){try{return JSON.parse(localStorage.getItem('clases'))||[]}catch(e){return []}}
+function keep(){try{localStorage.setItem('clases',JSON.stringify(items));return true}catch(e){return false}}
+async function remove(id){
+  try{
+    if(col)await col.doc(id).delete();
+    items=items.filter(x=>x.id!==id);
+    if(!col&&!keep())throw 0;
+    $('msg').textContent='Clase borrada';
+  }catch(e){$('msg').textContent='No se pudo borrar. Inténtalo otra vez.'}
+  asking=null;render();
+}
+$('form').onsubmit=async e=>{
+  e.preventDefault();
+  const item={date:$('date').value,hours:Number($('hours').value),note:$('note').value.trim()};
+  const id='c'+Date.now();
+  $('save').disabled=true;
+  try{
+    if(col)await col.doc(id).set(item);
+    items=items.filter(x=>x.id!==id).concat({id,...item});
+    if(!col&&!keep())throw 0;
+    month=item.date.slice(0,7);$('note').value='';
+    $('msg').textContent='Clase apuntada';
+  }catch(err){$('msg').textContent='No se pudo guardar. Inténtalo otra vez.'}
+  $('save').disabled=false;render();
+};
+function step(n){const [y,m]=month.split('-').map(Number);month=iso(new Date(y,m-1+n,1,12)).slice(0,7);render()}
+$('prev').onclick=()=>step(-1);
+$('next').onclick=()=>step(1);
+function useLocal(){items=local();$('msg').textContent='Las clases se guardan solo en este navegador.';$('save').disabled=false;render()}
+useLocal();
+</script>
+</body>
+</html>
